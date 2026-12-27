@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""BMX 1.0: experimental lossless block dictionary codec, standard library only."""
+"""BMX 1.0.1: experimental lossless block dictionary codec, standard library only."""
 import argparse
 import hashlib
 import os
@@ -22,6 +22,7 @@ MAGIC_V3 = b'BMX\x03'
 MAGIC_V4 = b'BMX\x04'
 MAGIC_V5 = b'BMX\x05'
 MAGIC = b'BMX\x06'
+WINDOWS = os.name == 'nt'
 BLOCK = 65536
 HEADER = struct.Struct('<4sQ32s')
 FRAME = struct.Struct('<BI')
@@ -573,8 +574,21 @@ def fingerprint(info):
     return info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns
 
 
-def check_source(path,src,initial):
-    if fingerprint(os.fstat(src.fileno()))!=fingerprint(initial) or fingerprint(path.stat())!=fingerprint(initial):
+def source_snapshot(path,src,path_before):
+    # Windows path.stat and fstat may report different inode, device and
+    # timestamp precision for the same file. Compare each API to itself.
+    opened=os.fstat(src.fileno())
+    named=path.stat()
+    if (fingerprint(named)!=fingerprint(path_before)
+            or opened.st_size!=named.st_size
+            or (not WINDOWS and fingerprint(opened)!=fingerprint(named))):
+        raise ValueError('Source file changed during operation; retry with a stable file')
+    return opened,named
+
+
+def check_source(path,src,initial,named_initial):
+    if (fingerprint(os.fstat(src.fileno()))!=fingerprint(initial)
+            or fingerprint(path.stat())!=fingerprint(named_initial)):
         raise ValueError('Source file changed during operation; retry with a stable file')
 
 
@@ -587,10 +601,11 @@ def verify_archive(source,progress=None,max_output=None):
     source=Path(source)
     if not source.is_file():
         raise ValueError('Input must be a regular file')
+    path_before=source.stat()
     with source.open('rb') as src:
-        initial=os.fstat(src.fileno())
+        initial,named_initial=source_snapshot(source,src,path_before)
         decompress(src,NullSink(),progress,max_output)
-        check_source(source,src,initial)
+        check_source(source,src,initial,named_initial)
     return initial.st_size
 
 
@@ -602,12 +617,13 @@ def process(action, source, target, profile='balanced', progress=None,max_output
         raise ValueError('Input must be a regular file')
     if target.exists() or source.resolve()==target.resolve():
         raise FileExistsError('Output already exists; choose a different name')
+    path_before=source.stat()
     temp=None
     try:
         with source.open('rb') as src,tempfile.NamedTemporaryFile(
                 mode='w+b',dir=target.parent,delete=False) as dst:
             temp=Path(dst.name)
-            initial=os.fstat(src.fileno())
+            initial,named_initial=source_snapshot(source,src,path_before)
             if not stat.S_ISREG(initial.st_mode):
                 raise ValueError('Input must be a regular file')
             if action=='c':
@@ -616,10 +632,15 @@ def process(action, source, target, profile='balanced', progress=None,max_output
                 free=shutil.disk_usage(target.parent).free
                 limit=free if max_output is None else min(free,max_output)
                 decompress(src,dst,progress,limit)
-            check_source(source,src,initial)
+            check_source(source,src,initial,named_initial)
             output_size=dst.tell()
         # Publish completed output without replacing any pre-existing file.
-        os.link(temp,target)
+        # Windows rename is atomic on the same volume and refuses to replace
+        # an existing target; it also works on filesystems without hard links.
+        if WINDOWS:
+            os.rename(temp,target)
+        else:
+            os.link(temp,target)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
@@ -627,7 +648,7 @@ def process(action, source, target, profile='balanced', progress=None,max_output
 
 
 def main():
-    parser = argparse.ArgumentParser(description='BMX 1.0 lossless experimental codec')
+    parser = argparse.ArgumentParser(description='BMX 1.0.1 lossless experimental codec')
     parser.add_argument('action', choices=['c','d','v','i'], help='c = compress, d = decompress, v = verify, i = inspect header')
     parser.add_argument('input')
     parser.add_argument('output',nargs='?')

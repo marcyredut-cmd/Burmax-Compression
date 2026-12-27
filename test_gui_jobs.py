@@ -9,7 +9,7 @@ import gui_jobs
 class JobTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        self.root=Path(self.temp.name)
+        self.root=Path(self.temp.name).resolve()
         self.src=self.root/'source';self.src.mkdir()
         self.out=self.root/'archive';self.out.mkdir()
         self.restored=self.root/'restored';self.restored.mkdir()
@@ -62,6 +62,38 @@ class JobTests(unittest.TestCase):
             gui_jobs.run_job(target,restored,'d','fast',lambda a,b:None,lambda:False)
         self.assertFalse(restored.exists())
         self.assertEqual(list(self.restored.iterdir()),[])
+
+
+class GuiLayoutTests(unittest.TestCase):
+    def test_compact_window_buttons(self):
+        try:
+            import tkinter as tk
+            from gui import App
+        except ImportError as error:
+            self.skipTest(f'Tk unavailable: {error}')
+        try:
+            root=tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'Tk display unavailable: {error}')
+        try:
+            app=App(root)
+            root.geometry('720x480')
+            root.update()
+            for button in (app.start,app.stop,app.add,app.browse):
+                self.assertTrue(button.winfo_ismapped())
+                self.assertTrue(button.cget('text'))
+                self.assertGreaterEqual(button.winfo_rooty(),root.winfo_rooty())
+                self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
+                                     root.winfo_rooty()+root.winfo_height())
+            app.radios[1].invoke()
+            self.assertEqual(app.start.cget('text'),'Распаковать')
+            app.set_busy(True)
+            self.assertEqual(str(app.start.cget('state')),'disabled')
+            self.assertEqual(str(app.stop.cget('state')),'normal')
+            app.stop.invoke()
+            self.assertTrue(app.cancel.is_set())
+        finally:
+            root.destroy()
 
 
 if __name__=='__main__':

@@ -16,7 +16,7 @@ FG='#edf2fb'
 MUTED='#a5afc0'
 ACCENT='#80e5bc'
 DARK='#132a22'
-FONT=('Segoe UI',11)
+FONT=('Segoe UI',-15)
 
 
 def human(n):
@@ -31,10 +31,12 @@ def human(n):
 class App:
     def __init__(self,root):
         self.root=root
-        root.title('BMX 1.0 — Burmax Compression')
+        root.title('BMX 1.0.1 — Burmax Compression')
         root.configure(bg=BG)
-        root.geometry('920x680')
-        root.minsize(720,580)
+        width=min(920,root.winfo_screenwidth()-32)
+        height=min(640,root.winfo_screenheight()-90)
+        root.geometry(f'{width}x{height}')
+        root.minsize(640,440)
         root.option_add('*Font',FONT)
         self.files=[]
         self.events=queue.Queue()
@@ -59,60 +61,71 @@ class App:
         s.map('TButton',background=[('active',BORDER),('disabled',BG)],foreground=[('disabled',MUTED)])
         s.configure('Accent.TButton',background=ACCENT,foreground=DARK,padding=(22,10),font=('Segoe UI',11,'bold'))
         s.map('Accent.TButton',background=[('active','#a4f3d2'),('disabled',BORDER)],foreground=[('disabled',MUTED)])
-        s.configure('TRadiobutton',background=BG,foreground=FG,padding=6)
+        s.configure('TRadiobutton',background=BG,foreground=FG,padding=3)
         s.map('TRadiobutton',background=[('active',BG)],foreground=[('disabled',MUTED)])
-        s.configure('Treeview',background=PANEL,fieldbackground=PANEL,foreground=FG,rowheight=35,borderwidth=0)
-        s.configure('Treeview.Heading',background=BORDER,foreground=FG,font=('Segoe UI',10,'bold'),padding=8)
+        s.configure('Treeview',background=PANEL,fieldbackground=PANEL,foreground=FG,rowheight=27,borderwidth=0)
+        s.configure('Treeview.Heading',background=BORDER,foreground=FG,font=('Segoe UI',-14,'bold'),padding=4)
         s.map('Treeview',background=[('selected','#3a5a55')],foreground=[('selected',FG)])
-        s.configure('TEntry',fieldbackground=PANEL,foreground=FG,insertcolor=FG,padding=7,bordercolor=BORDER)
+        s.configure('TEntry',fieldbackground=PANEL,foreground=FG,insertcolor=FG,padding=4,bordercolor=BORDER)
         s.configure('Horizontal.TProgressbar',background=ACCENT,troughcolor=PANEL,bordercolor=PANEL,lightcolor=ACCENT,darkcolor=ACCENT)
 
     def label(self,parent,text='',**kw):
         return tk.Label(parent,text=text,bg=BG,fg=FG,anchor='w',**kw)
 
+    def button(self,parent,text,command,accent=False,state='normal'):
+        bg,fg=(ACCENT,DARK) if accent else (PANEL,FG)
+        return tk.Button(parent,text=text,command=command,state=state,
+                         bg=bg,fg=fg,activebackground='#a4f3d2' if accent else BORDER,
+                         activeforeground=fg,disabledforeground=MUTED,
+                         font=('Segoe UI',-15,'bold') if accent else FONT,
+                         relief='flat',bd=0,padx=12,pady=6,highlightthickness=1,
+                         highlightbackground=BORDER,highlightcolor=ACCENT,cursor='hand2')
+
     def build(self):
         root=self.root
-        body=tk.Frame(root,bg=BG,padx=24,pady=20)
+        body=tk.Frame(root,bg=BG,padx=14,pady=10)
         body.pack(fill='both',expand=True)
+        body.columnconfigure(0,weight=1)
+        body.rowconfigure(4,weight=1,minsize=52)
         header=tk.Frame(body,bg=BG)
-        header.pack(fill='x')
-        tk.Label(header,text='BMX',bg=BG,fg=ACCENT,font=('Segoe UI',30,'bold')).pack(side='left')
-        tk.Label(header,text='1.0  /  Burmax Compression',bg=BG,fg=MUTED,font=('Segoe UI',11)).pack(side='left',padx=14,pady=(12,0))
-        self.label(body,'Операция',font=('Segoe UI',12,'bold')).pack(fill='x',pady=(16,2))
-        ops=tk.Frame(body,bg=BG);ops.pack(fill='x')
+        header.grid(row=0,column=0,sticky='ew')
+        tk.Label(header,text='BMX',bg=BG,fg=ACCENT,font=('Segoe UI',-28,'bold')).pack(side='left')
+        tk.Label(header,text='1.0.1  /  Burmax Compression',bg=BG,fg=MUTED,font=FONT).pack(side='left',padx=14,pady=(12,0))
+        self.label(body,'Операция',font=('Segoe UI',-15,'bold')).grid(row=1,column=0,sticky='ew',pady=(6,0))
+        ops=tk.Frame(body,bg=BG);ops.grid(row=2,column=0,sticky='ew')
         self.radios=[]
         for title,val in [('Сжать','c'),('Распаковать','d'),('Проверить архив','v')]:
             b=ttk.Radiobutton(ops,text=title,value=val,variable=self.op,command=self.change_mode)
             b.pack(side='left',padx=(0,12));self.radios.append(b)
-        tools=tk.Frame(body,bg=BG);tools.pack(fill='x',pady=(12,8))
-        self.add=ttk.Button(tools,text='+ Добавить файлы',command=self.add_files);self.add.pack(side='left')
-        self.remove=ttk.Button(tools,text='Удалить из списка',command=self.remove_files);self.remove.pack(side='left',padx=8)
-        self.clear=ttk.Button(tools,text='Очистить',command=self.clear_files);self.clear.pack(side='left')
+        tools=tk.Frame(body,bg=BG);tools.grid(row=3,column=0,sticky='ew',pady=(5,5))
+        self.add=self.button(tools,text='+ Добавить файлы',command=self.add_files);self.add.pack(side='left')
+        self.remove=self.button(tools,text='Удалить из списка',command=self.remove_files);self.remove.pack(side='left',padx=8)
+        self.clear=self.button(tools,text='Очистить',command=self.clear_files);self.clear.pack(side='left')
         self.count=tk.Label(tools,text='0 файлов',bg=BG,fg=MUTED);self.count.pack(side='right')
-        table=tk.Frame(body,bg=PANEL);table.pack(fill='both',expand=True)
-        self.tree=ttk.Treeview(table,columns=('name','size','state'),show='headings',selectmode='extended',height=6)
+        table=tk.Frame(body,bg=PANEL);table.grid(row=4,column=0,sticky='nsew')
+        self.tree=ttk.Treeview(table,columns=('name','size','state'),show='headings',selectmode='extended',height=2)
         for field,title,width in [('name','Файл',370),('size','Размер',110),('state','Состояние',190)]:
             self.tree.heading(field,text=title);self.tree.column(field,width=width,minwidth=75,stretch=field=='name')
         self.tree.pack(side='left',fill='both',expand=True)
         scroll=ttk.Scrollbar(table,orient='vertical',command=self.tree.yview)
         scroll.pack(side='right',fill='y');self.tree.configure(yscrollcommand=scroll.set)
-        self.label(body,'Папка назначения',font=('Segoe UI',11,'bold')).pack(fill='x',pady=(13,4))
-        dest=tk.Frame(body,bg=BG);dest.pack(fill='x')
+        self.label(body,'Папка назначения',font=('Segoe UI',-15,'bold')).grid(row=5,column=0,sticky='ew',pady=(5,2))
+        dest=tk.Frame(body,bg=BG);dest.grid(row=6,column=0,sticky='ew')
         self.entry=ttk.Entry(dest,textvariable=self.directory);self.entry.pack(side='left',fill='x',expand=True)
-        self.browse=ttk.Button(dest,text='Выбрать…',command=self.choose_directory);self.browse.pack(side='left',padx=(8,0))
-        profiles=tk.Frame(body,bg=BG);profiles.pack(fill='x',pady=(9,4))
+        self.browse=self.button(dest,text='Выбрать…',command=self.choose_directory);self.browse.pack(side='left',padx=(8,0))
+        profiles=tk.Frame(body,bg=BG);profiles.grid(row=7,column=0,sticky='ew',pady=(3,1))
         self.label(profiles,'Режим:').pack(side='left',padx=(0,10))
         self.profile_buttons=[]
         for title,val in [('Быстрый','fast'),('Баланс','balanced'),('Максимум','max')]:
             b=ttk.Radiobutton(profiles,text=title,value=val,variable=self.profile)
             b.pack(side='left',padx=(0,10));self.profile_buttons.append(b)
-        progress=tk.Frame(body,bg=BG);progress.pack(fill='x',pady=(7,5))
+        progress=tk.Frame(body,bg=BG);progress.grid(row=8,column=0,sticky='ew',pady=(2,2))
         tk.Label(progress,textvariable=self.status,bg=BG,fg=FG,anchor='w').pack(fill='x')
         ttk.Progressbar(progress,variable=self.percent,maximum=100).pack(fill='x',pady=6)
         tk.Label(progress,textvariable=self.summary,bg=BG,fg=MUTED,anchor='w').pack(fill='x')
-        footer=tk.Frame(body,bg=BG);footer.pack(fill='x',pady=(6,0))
-        self.start=ttk.Button(footer,text='Начать сжатие',style='Accent.TButton',command=self.start_jobs);self.start.pack(side='left')
-        self.stop=ttk.Button(footer,text='Отменить',command=self.request_cancel,state='disabled');self.stop.pack(side='left',padx=9)
+        footer=tk.Frame(body,bg=BG);footer.grid(row=9,column=0,sticky='ew',pady=(3,0))
+        self.start=self.button(footer,text='Начать сжатие',accent=True,command=self.start_jobs);self.start.pack(side='left')
+        self.stop=self.button(footer,text='Отменить',command=self.request_cancel,state='disabled');self.stop.pack(side='left',padx=9)
         tk.Label(footer,text='SHA-256  •  без перезаписи',bg=BG,fg=MUTED).pack(side='right')
 
     def change_mode(self):
@@ -223,7 +236,7 @@ class App:
                 elif kind=='progress':
                     self.percent.set(event[1]);self.status.set(event[2])
                 elif kind=='error':
-                    messagebox.showerror(event[1],event[2])
+                    messagebox.showerror(event[1],event[2].replace('Source file changed during operation; retry with a stable file','Исходный файл изменился во время обработки. Закройте программы, которые могут его менять, и повторите.'))
                 elif kind=='done':
                     _,ok,fail,total,a,b,seconds,op,cancelled=event
                     self.set_busy(False)

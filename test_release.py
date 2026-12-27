@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+import os
 from pathlib import Path
 import bmx
 import native
@@ -96,6 +99,32 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 bmx.process('c',src,dst)
             self.assertEqual(dst.read_bytes(),b'keep')
+
+    def test_windows_stat_views_roundtrip(self):
+        # Windows fstat can return a different identity and timestamp
+        # precision than stat(path), even on an unchanged file.
+        real_fstat=os.fstat
+        def windows_fstat(fd):
+            info=real_fstat(fd)
+            return SimpleNamespace(st_dev=0,st_ino=0,st_size=info.st_size,
+                st_mode=info.st_mode,st_mtime_ns=info.st_mtime_ns//1000*1000,
+                st_ctime_ns=info.st_ctime_ns//1000*1000)
+        data=random.Random(101).randbytes(180000)
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work);src=root/'файл (1).jpg';arc=root/'файл (1).jpg.bmx'
+            dst=root/'restored.jpg';src.write_bytes(data)
+            with patch.object(bmx,'WINDOWS',True),patch.object(bmx.os,'fstat',windows_fstat):
+                bmx.process('c',src,arc,'max')
+                bmx.verify_archive(arc)
+                bmx.process('d',arc,dst)
+                self.assertEqual(dst.read_bytes(),data)
+                arc.unlink()
+                def change(done,total):
+                    if done and src.stat().st_size==len(data):
+                        with src.open('ab') as stream:stream.write(b'changed')
+                with self.assertRaisesRegex(ValueError,'Source file changed'):
+                    bmx.process('c',src,arc,'fast',change)
+                self.assertFalse(arc.exists())
 
     def test_cli_inspect_verify_and_limit(self):
         with tempfile.TemporaryDirectory() as work:
